@@ -370,12 +370,15 @@ export function drawZip(C: Ctx, i: number, z: ZipState, labelT: number) {
       if (!rr.length) continue
       const o = 1 - e * 0.7
       ctx.save()
+      ctx.beginPath()
+      ctx.rect(L.colL, 0, L.colR - L.colL, h)
+      ctx.clip()
       ctx.shadowColor = `rgba(10,4,2,${(side < 0 ? 0.62 : 0.42) * o})`
       ctx.shadowBlur = (side < 0 ? 1.3 : 1.0) * U * dpr
       ctx.shadowOffsetX = (side < 0 ? 0.3 : -0.12) * U * dpr
       ctx.shadowOffsetY = 0.35 * U * dpr
       ctx.beginPath()
-      const far = side < 0 ? -4 * U : L.w + 4 * U
+      const far = side < 0 ? L.cx - L.half : L.cx + L.half
       ctx.moveTo(far, rr[0].y - P)
       for (const r of rr) ctx.lineTo(cx + side * (r.g + 0.1 * U), r.y + r.dg * 0)
       const last = rr[rr.length - 1]
