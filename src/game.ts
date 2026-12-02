@@ -646,6 +646,11 @@ export function startGame(canvas: HTMLCanvasElement, ev: GameEvents): GameApi {
     frozen = true
     const z = view.z
     const U = L.U
+    // dev: the same state on an inner layer (the ones above it parked)
+    if (Q.get('layer')) {
+      view.layer = Number(Q.get('layer'))
+      view.labelT = view.labelT.map((t, k) => (k < view.layer ? 1e9 : t))
+    }
     if (name === 'half') {
       z.sy = L.yTop + 0.5 * T()
       const [px, py] = pivot()
