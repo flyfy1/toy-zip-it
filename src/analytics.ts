@@ -27,6 +27,9 @@ const TITLES: Record<ToyId, string> = {
   twirl: 'Give It a Twirl',
   yoink: 'Tablecloth Trick',
   silk: 'Smooth as Silk',
+  boom: 'Light the Fuse',
+  chop: 'Knife Skills',
+  scoop: 'The Middle Scoop',
 }
 
 type W = Window & { dataLayer?: unknown[] }
@@ -53,9 +56,10 @@ export function startAnalytics(toy: ToyId) {
   s.async = true
   s.src = `https://www.googletagmanager.com/gtag/js?id=${MEASUREMENT_ID}`
   document.head.append(s)
-  // engagement counting (engage.ts), a small lazy chunk; act() queues until it is ready
+  // engagement counting (engage.ts), a small lazy chunk; act() queues until it is ready.
+  // It also sends the factory standard events deep and comeback (see engage.ts).
   import('./engage').then(
-    (m) => (eng = m.startEngage(queued)),
+    (m) => (eng = m.startEngage(toy, queued)),
     () => (queued.length = 0),
   )
 }
@@ -79,6 +83,12 @@ export type ActKind =
   | 'spin' | 'fabric' // twirl
   | 'pull' | 'clean' | 'break' | 'table' // yoink
   | 'open' | 'cat' | 'puff' // silk (and 'drag', as void)
+  | 'stamp_seen' | 'stamp_ok' | 'stamp_no' // stamp
+  | 'zip' | 'layer' | 'snag' | 'redress' // zip
+  | 'pour' | 'topup' | 'drink' // pour
+  | 'strike' | 'fuse' | 'string' | 'dud' | 'hush' // boom
+  | 'chop' | 'veg' | 'garlic' // chop
+  | 'scoop' | 'thump' | 'melon' // scoop
 
 let eng: ((kind: string) => void) | null = null
 const queued: string[] = []
