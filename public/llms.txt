@@ -1,0 +1,74 @@
+# Zip It
+
+> The front of a winter jacket and its zip. Drag down and every tooth lets go with a click; flick it and it runs to the end by itself. Under the jacket is a fleece, under that a vest, under that a cardigan, because someone thinks you are cold. Four zips, four different sounds, nothing to win.
+
+Zip It (一拉到底 (zh-CN), Abrígate (es), Ferme Ta Veste (fr), ファスナーじーっ (ja)) is a free browser toy at https://zip.integ.life/ by Integ Life. It opens straight into play: no sign-up, no download, no ads, no tutorial. It works with a mouse or a touchscreen on phones, tablets and computers.
+
+## How to play
+
+1. Drag down anywhere on the jacket. The slider follows your finger (you do not have to hit the tab), the teeth let go one by one, and the faster you pull the higher the zip sounds. Flick and let go, and it runs on by itself.
+2. At the bottom the pin leaves the box and the two halves spring apart. Underneath is a fleece, zipped. Then a down vest, then a knitted cardigan, then a thermal top with three heat packs stuck on. Each zip is a different material and sounds different.
+3. Each layer has a care label sewn inside. Read them at the bottom.
+4. Pull up to dress again: on a closed layer, keep pulling up and the layer outside it swings back in. Or press "Mum's coming" and all four zip themselves up. Now and then the puffer's zip catches the lining on the way up; pulling harder does not help, backing it down a little does.
+
+## Facts
+
+- URL: https://zip.integ.life/
+- Price: free
+- Platforms: any modern web browser (desktop and mobile)
+- Languages: English, 简体中文 (Simplified Chinese), Español, Français and 日本語 (Japanese), picked from the browser language (default English)
+- Sound: synthesised live with the Web Audio API; vibration on Android
+- Made by: Integ Life (https://integ.life/), first published 2026-12-02
+
+## FAQ
+
+**Is there a zipper I can play with online?**
+Yes. Zip It at zip.integ.life is a free browser toy. Drag up or down anywhere and the slider follows; flick it and it keeps going. Nothing to install and no account.
+
+**Why does the sound change when I pull faster?**
+A zip's sound is its teeth passing the slider one by one. Faster means more teeth per second and a higher pitch. The toy counts the teeth for real, about 75 on each side on a phone, and each of the four zips is made of something different: moulded plastic, nylon coil, brass and old nickel.
+
+**What is under the jacket?**
+A fleece, a down vest and a cardigan, each zipped, and a thermal top with three heat packs at the bottom. Press "Mum's coming" to get dressed again.
+
+**Why did the zip get stuck?**
+It caught the lining, as puffer zips do. Pulling harder only makes it worse. Back it down three teeth and it lets go.
+
+**Is there a goal?**
+No. It counts how many times you have run the zip and how fast your fastest pull was, and that is all.
+
+**Is Zip It free?**
+Yes. It is free, with no sign-up, no download and no ads. It runs in any modern browser on phones, tablets and computers.
+
+**Does it have sound and vibration?**
+Yes. The zip is synthesised live with the Web Audio API and its pitch follows the speed of your finger, because a zip's sound is its teeth passing; each of the four zips is tuned differently. There are no audio files. On Android phones you also feel the teeth as light ticks; iPhone browsers do not support web vibration.
+
+**Which languages does it support?**
+English, 简体中文 (Simplified Chinese), Español, Français and 日本語 (Japanese). The language is picked automatically from your browser settings; any other language falls back to English.
+
+**Who made it?**
+Integ Life (integ.life). Zip It is one of 18 small stress-relief toys, together with Charge Burst, Void Harvest, Glass Smash, Chain Pop, Knock on Wood, Lap Cat, Squishy Bun, Scratch That, Peel Off, Give It a Twirl, Tablecloth Trick, Smooth as Silk, Crispy Squish, Rubber Stamp, Perfect Pour, Light the Fuse, The Middle Scoop. More games are at games.integ.life.
+
+**Is any personal data collected?**
+No account and no personal data. At most, anonymous usage statistics (page views and play counts) are collected.
+
+## Related
+
+- [Charge Burst](https://charge.integ.life/): Hold to annoy a pufferfish until it puffs up and blows its spines off.
+- [Void Harvest](https://void.integ.life/): Your cursor is a black hole: swallow the socks, receipts, client emails and Monday. Sometimes it gives one sock back.
+- [Glass Smash](https://smash.integ.life/): Smash a pane of glass with the word you hate written on it.
+- [Chain Pop](https://pop.integ.life/): A sheet of parcel bubble wrap that never runs out. One bubble refuses to pop.
+- [Knock on Wood](https://knock.integ.life/): Tap a wooden fish. Merit +1.
+- [Lap Cat](https://purr.integ.life/): Pet a soft, purring cat on your screen. Mind the belly.
+- [Squishy Bun](https://squish.integ.life/): Squeeze a soft mochi bun. It slowly forgives you.
+- [Scratch That](https://scratch.integ.life/): Scratch the silver off a card. Win a nap.
+- [Peel Off](https://peel.integ.life/): Peel the film off a brand-new phone. Then try to put the film down.
+- [Give It a Twirl](https://twirl.integ.life/): A new skirt on a dress form. Swipe to spin it and watch the hem fly out flat.
+- [Tablecloth Trick](https://yoink.integ.life/): Whip a silk tablecloth out from under Mum's bowls. Fast, or everything goes with it.
+- [Smooth as Silk](https://silk.integ.life/): A silk curtain at an open window. Drag it, let go, watch it fall back.
+- [Crispy Squish](https://crunch.integ.life/): Crack the fried crust off a squishy. Three minutes in the fryer, three seconds in your hand.
+- [Rubber Stamp](https://stamp.integ.life/): Swipe a memo away. The stamp does the rest.
+- [Perfect Pour](https://pour.integ.life/): Pour a beer at a night-market table. Hold to pour, tilt the glass, aim for seven parts beer to three parts foam.
+- [Light the Fuse](https://boom.integ.life/): Strike a match, carry the flame, light a string of firecrackers where they are banned.
+- [The Middle Scoop](https://scoop.integ.life/): Half a watermelon and a spoon. Eat the middle scoop, or leave it for someone.
+- [Integ Games](https://games.integ.life/): more browser games
