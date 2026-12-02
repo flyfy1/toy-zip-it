@@ -166,8 +166,7 @@ interface Row {
   y: number
 }
 
-const OV = 0.6 // strip overlap, CSS px
-const NP = 4 // sheared pieces across the inner band
+const NC = 4 // mesh columns across the inner band
 
 /** Strips from the collar down to arc length fromJ * P. Each is at most a pitch tall, and thinner where the
  *  opening curves fast, so neighbouring strips' drops differ by under a pixel and the baffles keep their shape. */
@@ -200,68 +199,204 @@ function rows(L: Layout, c: Curve, fromJ: number, toJ: number): Row[] {
 /** The drop across the inner band: none at its outer end, all of it at the opening, steepest near the opening. */
 const prof = (t: number) => t * t
 
-/** Draws one strip of a half: flat toward the side seam, then sheared in NP pieces so the row curves down
- *  toward the opening; skewed by the edge's slope so neighbouring strips meet along a straight edge. */
-function strip(ctx: CanvasRenderingContext2D, L: Layout, B: Bake, side: -1 | 1, r: Row, xInner: number) {
-  const { dpr, half, U, TW, h, w } = L
+// ---------- the open half as one warped sheet ----------
+// The cloth is drawn through a continuous map from rest (u, v) on the texture to the screen: each row of the
+// half slides down by the drop at its arc length, more toward the opening (prof), and is pulled in by k; the
+// inner edge rides the tooth line. A triangle mesh draws it (each triangle clipped, its texture placed by one
+// affine transform), so the baffles stay whole pillows round the curve instead of strips sheared apart.
+
+/** The fold shadow over the inner 1.4 U of each half and the lit lip on the left (it faces the light), as a
+ *  crop of the texture around the centre (u from half - SH to half + SH), drawn over the mesh at the row's
+ *  opening. Same cloth, same alpha: nothing shows where there is no cloth (no box above the collar's edge). */
+const SH = 3.8 // U: wide enough to hold the inner two mesh columns whole
+const shaded = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>()
+function shadeTex(L: Layout, B: Bake): HTMLCanvasElement {
+  const got = shaded.get(B.tex)
+  if (got) return got
+  const { U, half, h } = L
   const ts = B.ts
-  const Wi = 7 * U
-  const v0 = Math.max(0, r.v0 - OV / 2)
-  const v1 = Math.min(h, r.v0 + r.vh + OV / 2)
-  if (v1 <= v0) return
-  const vh = v1 - v0
-  const k = r.k
-  const uIn = half + side * 0.15 * U
-  const ex = xInner - uIn * k
-  const cs = side * r.dg // dx/dy of the edge
-  const vMid = r.v0 + r.vh / 2
-  const piece = (ua: number, ub: number, da: number, db: number) => {
-    const u0 = Math.min(ua, ub)
-    const u1 = Math.max(ua, ub)
-    if (u1 - u0 <= 0) return
-    const x0 = ex + u0 * k + cs * (v0 - vMid)
-    const x1 = ex + u1 * k + cs * (v1 - vMid)
-    if (Math.max(x0, x1) < -2 || Math.min(x0, x1) > w + 2) return
-    const b = (db - da) / (ub - ua)
-    ctx.setTransform(dpr * k, dpr * b, dpr * cs, dpr, dpr * (ex - cs * vMid), dpr * (da - b * ua))
-    const pad = 0.6 / ts
-    ctx.drawImage(B.tex, (u0 - (u0 > 0 ? pad : 0)) * ts, v0 * ts, (u1 - u0 + (u0 > 0 ? pad : 0)) * ts, vh * ts, u0 - (u0 > 0 ? pad : 0), v0, u1 - u0 + (u0 > 0 ? pad : 0), vh)
+  const c = document.createElement('canvas')
+  c.width = Math.ceil(2 * SH * U * ts)
+  c.height = B.tex.height
+  const g = c.getContext('2d')!
+  const u0 = half - SH * U
+  g.drawImage(B.tex, -Math.round(u0 * ts), 0)
+  g.globalCompositeOperation = 'source-atop'
+  g.setTransform(ts, 0, 0, ts, -Math.round(u0 * ts), 0)
+  const F = fade()
+  for (const side of [-1, 1] as const) {
+    const xe = half + side * 1.15 * U // the cloth's edge, where the tape starts (rest)
+    g.globalAlpha = 0.36
+    if (side < 0) {
+      g.save()
+      g.translate(xe, 0)
+      g.scale(-1, 1)
+      g.drawImage(F, 0, 0, 1.4 * U, h)
+      g.restore()
+      g.globalAlpha = 0.22
+      g.fillStyle = '#fff'
+      g.fillRect(xe - 0.14 * U, 0, 0.12 * U, h)
+    } else {
+      g.drawImage(F, xe, 0, 1.4 * U, h)
+    }
   }
-  const uOut = uIn + side * Wi
-  if (side < 0) piece(0, uOut, 0, 0)
-  else piece(uOut, TW, 0, 0)
-  for (let n = 0; n < NP; n++) {
-    const ua = lerp(uOut, uIn, n / NP)
-    const ub = lerp(uOut, uIn, (n + 1) / NP)
-    piece(ua, ub, r.drop * prof(n / NP), r.drop * prof((n + 1) / NP))
-  }
+  shaded.set(B.tex, c)
+  return c
 }
 
-/** Fold shadow over the inner 1.4 U of an open strip, and the lit lip on the left half (faces the light). */
-function foldShade(ctx: CanvasRenderingContext2D, L: Layout, side: -1 | 1, r: Row, xInner: number) {
-  const { dpr, U } = L
-  const o = clamp(r.g / (1.6 * U), 0, 1)
-  if (o < 0.02) return
-  const cs = side * r.dg
-  const vMid = r.v0 + r.vh / 2
-  // screen space, shifted by the full drop, skewed with the edge
-  ctx.setTransform(dpr, 0, dpr * cs, dpr, dpr * -cs * vMid, dpr * r.drop)
-  const xe = xInner + side * 1.0 * U * r.k // the cloth's edge, where the tape starts
-  const F = fade()
-  ctx.globalAlpha = 0.36 * o
-  if (side < 0) {
-    ctx.save()
-    ctx.translate(xe, 0)
-    ctx.scale(-1, 1)
-    ctx.drawImage(F, 0, r.v0, 1.4 * U, r.vh + OV)
-    ctx.restore()
-    ctx.globalAlpha = 0.22 * o
-    ctx.fillStyle = '#fff'
-    ctx.fillRect(xe - 0.14 * U, r.v0, 0.12 * U, r.vh + OV)
-  } else {
-    ctx.drawImage(F, xe, r.v0, 1.4 * U, r.vh + OV)
+/** One textured triangle: rest points (u, v) to screen points (x, y), CSS px; the source rect [s0, s1] in u
+ *  and [t0, t1] in v bounds what may be sampled (a little past the triangle inside the sheet, none past its
+ *  edges); the clip is pushed out 0.5 device px so neighbours overlap and no seam shows. */
+function tri(ctx: CanvasRenderingContext2D, img: CanvasImageSource, ts: number, uo: number, dpr: number, p: number[], s0: number, s1: number, t0: number, t1: number) {
+  const [u0, v0, x0, y0, u1, v1, x1, y1, u2, v2, x2, y2] = p
+  const du1 = u1 - u0
+  const dv1 = v1 - v0
+  const du2 = u2 - u0
+  const dv2 = v2 - v0
+  const det = du1 * dv2 - du2 * dv1
+  if (Math.abs(det) < 1e-9) return
+  const a = ((x1 - x0) * dv2 - (x2 - x0) * dv1) / det
+  const c = ((x2 - x0) * du1 - (x1 - x0) * du2) / det
+  const b = ((y1 - y0) * dv2 - (y2 - y0) * dv1) / det
+  const d = ((y2 - y0) * du1 - (y1 - y0) * du2) / det
+  // the clip: each edge moved out by e (device px), corners mitred, capped
+  const X = [x0 * dpr, x1 * dpr, x2 * dpr]
+  const Y = [y0 * dpr, y1 * dpr, y2 * dpr]
+  const orient = (X[1] - X[0]) * (Y[2] - Y[0]) - (Y[1] - Y[0]) * (X[2] - X[0]) > 0 ? 1 : -1
+  const nx: number[] = []
+  const ny: number[] = []
+  for (let i = 0; i < 3; i++) {
+    const j = (i + 1) % 3
+    const ex = X[j] - X[i]
+    const ey = Y[j] - Y[i]
+    const n = Math.hypot(ex, ey) || 1
+    nx.push((orient * ey) / n)
+    ny.push((-orient * ex) / n)
   }
-  ctx.globalAlpha = 1
+  const e = 0.5
+  ctx.save()
+  ctx.setTransform(1, 0, 0, 1, 0, 0)
+  ctx.beginPath()
+  for (let i = 0; i < 3; i++) {
+    const p = (i + 2) % 3 // the edge before vertex i
+    const mx = nx[p] + nx[i]
+    const my = ny[p] + ny[i]
+    const dot = 1 + nx[p] * nx[i] + ny[p] * ny[i]
+    const f = Math.min(3, 1 / Math.max(dot, 1e-3))
+    const px = X[i] + mx * e * f
+    const py = Y[i] + my * e * f
+    if (i === 0) ctx.moveTo(px, py)
+    else ctx.lineTo(px, py)
+  }
+  ctx.closePath()
+  ctx.clip()
+  // texture px -> device px
+  ctx.setTransform((a * dpr) / ts, (b * dpr) / ts, (c * dpr) / ts, (d * dpr) / ts, (x0 - a * u0 - c * v0 + a * uo) * dpr, (y0 - b * u0 - d * v0 + b * uo) * dpr)
+  const sx = (s0 - uo) * ts
+  const sy = t0 * ts
+  const sw = (s1 - s0) * ts
+  const sh = (t1 - t0) * ts
+  if (sw > 0 && sh > 0) ctx.drawImage(img, sx, sy, sw, sh, sx, sy, sw, sh)
+  ctx.restore()
+}
+
+/** The open part of one half, from arc length sTop down to sBot, as a warped mesh; then its fold shadow. */
+function cloth(ctx: CanvasRenderingContext2D, L: Layout, B: Bake, c: Curve, side: -1 | 1, sTop: number, sBot: number) {
+  const { dpr, half, U, TW, h, P, yB, cx } = L
+  const ts = B.ts
+  const span = half - 0.15 * U
+  const uIn = half + side * 0.15 * U
+  const uOut = uIn + side * 7 * U
+  // columns, outer seam to inner edge
+  const us: number[] = [side < 0 ? 0 : TW, uOut]
+  for (let n = 1; n < NC; n++) us.push(lerp(uOut, uIn, n / NC))
+  us.push(uIn)
+  const ts_: number[] = us.map((u) => clamp((u - uOut) / (uIn - uOut), 0, 1))
+  // rows, top to bottom: at most two pitches apart, closer where the map bends (a row's middle may stray
+  // at most 0.3 px from the straight line between its ends)
+  type R = { v: number; drop: number; k: number; xi: number; g: number }
+  const rowAt = (sg: number): R => {
+    const [y, g] = at(L, c, sg)
+    const v = yB - sg
+    return { v, drop: y - v, k: Math.max(0.5, 1 - g / span), xi: cx + side * (g + 0.15 * U), g }
+  }
+  const rs: R[] = []
+  let sg = sTop
+  let r = rowAt(sg)
+  rs.push(r)
+  while (sg > sBot + 0.01) {
+    let hh = Math.min(2 * P, sg - sBot)
+    let n = rowAt(sg - hh)
+    for (let i = 0; i < 6 && hh > 0.5; i++) {
+      const mid = rowAt(sg - hh / 2)
+      if (Math.abs(mid.drop - (r.drop + n.drop) / 2) < 0.3 && Math.abs(mid.g - (r.g + n.g) / 2) < 0.3) break
+      hh /= 2
+      n = mid
+    }
+    sg -= hh
+    r = n
+    rs.push(r)
+  }
+  const pt = (R: R, j: number): [number, number] => [R.xi + (us[j] - uIn) * R.k, R.v + R.drop * prof(ts_[j])]
+  const m = 1 / ts + 0.6 // source margin past an inner seam of the mesh
+  // rows still closed (no gap, no drop) are the texture as it is: one plain copy for each run of them
+  const flat = (R: R) => R.g < 1e-4 && Math.abs(R.drop) < 1e-4
+  const lo = Math.min(us[0], uIn)
+  const hi = Math.max(us[0], uIn)
+  const plain = (v0: number, v1: number) => {
+    const a = Math.max(0, v0)
+    const b = Math.min(h, v1)
+    if (b <= a) return
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+    ctx.drawImage(B.tex, lo * ts, a * ts, (hi - lo) * ts, (b - a) * ts, cx - half + lo, a, hi - lo, b - a)
+  }
+  // the fold shadow: over the inner columns the shaded crop is drawn, as strong as the row is open (fully open
+  // rows take it instead of the plain cloth; part-open ones take the cloth, then the crop over it, faded)
+  const S = shadeTex(L, B)
+  const uS = Math.round((half - SH * U) * ts) / ts
+  const jS = us.findIndex((u, j) => j > 0 && Math.abs(u - uIn) <= (SH - 0.1) * U)
+  const quad = (img: CanvasImageSource, uo: number, A: R, Bq: R, j: number) => {
+    const ua = us[j]
+    const ub = us[j + 1]
+    // past the outer seam and the inner edge there is nothing to sample
+    const lo = Math.min(ua, ub)
+    const hi = Math.max(ua, ub)
+    const s0 = Math.max(uo, lo === 0 || lo === uIn ? lo : lo - m)
+    const s1 = hi === TW || hi === uIn ? hi : hi + m
+    const tA = Math.max(0, A.v - m)
+    const tB = Math.min(h, Bq.v + m)
+    const [xa, ya] = pt(A, j)
+    const [xb, yb] = pt(A, j + 1)
+    const [xc, yc] = pt(Bq, j)
+    const [xd, yd] = pt(Bq, j + 1)
+    tri(ctx, img, ts, uo, dpr, [ua, A.v, xa, ya, ub, A.v, xb, yb, ua, Bq.v, xc, yc], s0, s1, tA, tB)
+    tri(ctx, img, ts, uo, dpr, [ub, A.v, xb, yb, ub, Bq.v, xd, yd, ua, Bq.v, xc, yc], s0, s1, tA, tB)
+  }
+  let run = -1
+  for (let i = 0; i + 1 < rs.length; i++) {
+    const A = rs[i]
+    const Bq = rs[i + 1]
+    const f = flat(A) && flat(Bq)
+    if (f && run < 0) run = i
+    if (f) continue
+    if (run >= 0) {
+      plain(rs[run].v, A.v)
+      run = -1
+    }
+    if (Math.max(A.v, Bq.v) < 0 || Math.min(A.v, Bq.v) > h) continue
+    const o = clamp((A.g + Bq.g) / 2 / (1.6 * U), 0, 1)
+    for (let j = 0; j + 1 < us.length; j++) {
+      const sh = j >= jS && o >= 0.02
+      if (sh && o >= 0.98) quad(S, uS, A, Bq, j)
+      else quad(B.tex, 0, A, Bq, j)
+      if (sh && o < 0.98) {
+        ctx.globalAlpha = o
+        quad(S, uS, A, Bq, j)
+        ctx.globalAlpha = 1
+      }
+    }
+  }
+  if (run >= 0) plain(rs[run].v, rs[rs.length - 1].v)
 }
 
 interface Tooth {
@@ -355,7 +490,6 @@ export function drawZip(C: Ctx, i: number, z: ZipState, labelT: number) {
   const rL = rows(L, cL, jMesh, jTop)
   const rR = rows(L, cR, jMesh, jTop)
   const opening = springing || z.sy > L.yTop + 0.5
-  const xIn = (side: -1 | 1, r: Row) => cx + side * (r.g + 0.15 * U)
 
   if (opening) {
     // the layer beneath is inside the jacket: a little darker until this one is out of the way
@@ -408,10 +542,8 @@ export function drawZip(C: Ctx, i: number, z: ZipState, labelT: number) {
     ctx.drawImage(tex, 0, yM * ts, lw * ts, (h - yM) * ts, cx - L.half, yM, lw, h - yM)
     ctx.drawImage(tex, (L.half + 0.15 * U) * ts, yM * ts, lw * ts, (h - yM) * ts, cx + 0.15 * U, yM, lw, h - yM)
   }
-  for (const r of rL) strip(ctx, L, B, -1, r, xIn(-1, r))
-  for (const r of rR) strip(ctx, L, B, 1, r, xIn(1, r))
-  for (const r of rL) foldShade(ctx, L, -1, r, xIn(-1, r))
-  for (const r of rR) foldShade(ctx, L, 1, r, xIn(1, r))
+  cloth(ctx, L, B, cL, -1, (jTop + 1) * P, jMesh * P)
+  cloth(ctx, L, B, cR, 1, (jTop + 1) * P, jMesh * P)
 
   if (i === 1 && C.hairs) drawHairs(C, C.hairs, gL, gR)
 

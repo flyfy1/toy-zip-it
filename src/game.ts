@@ -678,7 +678,16 @@ export function startGame(canvas: HTMLCanvasElement, ev: GameEvents): GameApi {
       z.tabA = 3 * DEG
     }
     drawFrame(C, view, beneath)
-    const w = window as unknown as { __zip?: unknown; __shotReady?: boolean; __card?: string }
+    const w = window as unknown as { __zip?: unknown; __shotReady?: boolean; __card?: string; __zipPerf?: number }
+    if (Q.get('perf')) {
+      // dev: one frame of this state, drawn and rasterised (ms, mean of 60)
+      const t0 = performance.now()
+      for (let n = 0; n < 60; n++) {
+        drawFrame(C, view, beneath)
+        C.ctx.getImageData(0, 0, 1, 1)
+      }
+      w.__zipPerf = (performance.now() - t0) / 60
+    }
     w.__zip = { sy: z.sy, cx: L.cx, U, yTop: L.yTop, yBot: L.yBot }
     if (name === 'card') {
       runs = 37
