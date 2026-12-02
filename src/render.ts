@@ -8,16 +8,25 @@ const DEG = Math.PI / 180
 export interface ZipState {
   /** Shield top (CSS px): L.yTop zipped, L.yBot fully open. */
   sy: number
-  /** ms into the spring-apart, per half; -1 when not springing. */
+  /** How far each half is toward its parked sliver (0 open in place, 1 parked, over 1 overshoot); -1 when the
+   *  layer is not springing apart or swinging back. */
   springL: number
   springR: number
+  /** How far each half's curved edge has straightened (0..1). */
+  straightL: number
+  straightR: number
   /** Pull tab: angle (0 = hanging down, + toward +x), lift 0..1, length stretch (1 = rest). */
   tabA: number
   tabLift: number
   tabStretch: number
   /** Snag: tension in px (finger travel past the stop, up to 3 U); -1 when not caught. */
   snag: number
+  /** Lining in the slider's mouth, 0..1 (it flicks out when freed). */
+  pinch: number
 }
+
+/** The spring-apart at t ms (one half): ease-out-back over 420 ms, the edge straight after 150 ms. */
+export const springAt = (t: number): [number, number] => (t < 0 ? [0, 0] : [easeOutBack(clamp(t / 420, 0, 1), 1.2), clamp(t / 150, 0, 1)])
 
 export interface View {
   /** Active layer 0..3, or 4 for the thermal top (nothing zipped). */
@@ -29,9 +38,13 @@ export interface View {
   packLift: number[]
   /** Collar shiver at the top stop, px. */
   shiver: number
+  /** Cat hairs on the fleece still there (bit k). */
+  hairs: number
+  /** Heat pack corner taps: ms since the last tap per pack (the corner lifts 10 degrees and drops). */
+  packTap: number[]
 }
 
-export const zipState = (L: Layout): ZipState => ({ sy: L.yTop, springL: -1, springR: -1, tabA: 0, tabLift: 0, tabStretch: 1, snag: -1 })
+export const zipState = (L: Layout): ZipState => ({ sy: L.yTop, springL: -1, springR: -1, straightL: 0, straightR: 0, tabA: 0, tabLift: 0, tabStretch: 1, snag: -1, pinch: 0 })
 
 /** Screen x of a parked layer's inner edge (its sliver), left and right. */
 export const sliverX = (L: Layout, i: number): [number, number] => [L.colL + 0.7 * L.U * (i + 1), L.colR - 0.7 * L.U * (i + 1)]
@@ -52,10 +65,9 @@ export function gapFn(L: Layout, st: ZipStyle, z: ZipState, i: number, side: -1 
     const m = 0.3 + 0.7 * smooth(0.5 * P, 2 * P, d)
     return m * (g0 + (G - g0) * (1 - Math.exp(-d / (4 * U))))
   }
-  const t = side < 0 ? z.springL : z.springR
-  if (t < 0) return open
-  const f = clamp(t / 150, 0, 1)
-  const e = easeOutBack(clamp(t / 420, 0, 1), 1.2)
+  const e = side < 0 ? z.springL : z.springR
+  if (e < 0) return open
+  const f = side < 0 ? z.straightL : z.straightR
   const [xl, xr] = sliverX(L, i)
   const target = side < 0 ? L.cx - xl : xr - L.cx
   return (y: number) => lerp(open(y) * (1 - f) + G * f, target, e)
@@ -157,16 +169,30 @@ interface Row {
 const OV = 0.6 // strip overlap, CSS px
 const NP = 4 // sheared pieces across the inner band
 
+/** Strips from the collar down to arc length fromJ * P. Each is at most a pitch tall, and thinner where the
+ *  opening curves fast, so neighbouring strips' drops differ by under a pixel and the baffles keep their shape. */
 function rows(L: Layout, c: Curve, fromJ: number, toJ: number): Row[] {
   const { P, yB, half, U } = L
   const out: Row[] = []
   const span = half - 0.15 * U
-  for (let j = toJ; j >= fromJ; j--) {
-    const sMid = (j + 0.5) * P
+  const drop = (sg: number) => at(L, c, sg)[0] - (yB - sg)
+  const end = fromJ * P
+  let sg = (toJ + 1) * P
+  let d1 = drop(sg)
+  while (sg > end + 0.01) {
+    let h = Math.min(P, sg - end)
+    let d2 = drop(sg - h)
+    const dd = Math.abs(d2 - d1)
+    if (dd > 0.7 && h > 1.5) {
+      h = Math.max(1.5, (h * 0.7) / dd)
+      d2 = drop(sg - h)
+    }
+    const sMid = sg - h / 2
     const [y, g, dg] = at(L, c, sMid)
-    const restMid = yB - sMid
     const k = Math.max(0.5, 1 - g / span)
-    out.push({ v0: yB - (j + 1) * P, vh: P, drop: y - restMid, g, dg: clamp(dg, -2.5, 2.5), k, y })
+    out.push({ v0: yB - sg, vh: h, drop: y - (yB - sMid), g, dg: clamp(dg, -2.5, 2.5), k, y })
+    sg -= h
+    d1 = d2
   }
   return out
 }
@@ -303,6 +329,8 @@ export interface Ctx {
   ctx: CanvasRenderingContext2D
   L: Layout
   bakes: Bake[]
+  /** Cat hairs still on the fleece (bit k). */
+  hairs?: number
   /** Care label lines, two per layer. */
   care: readonly string[]
   font: string
@@ -314,7 +342,7 @@ export function drawZip(C: Ctx, i: number, z: ZipState, labelT: number) {
   const B = C.bakes[i]
   const st = B.style!
   const { dpr, U, P, yB, cx, h } = L
-  const springing = z.springL >= 0
+  const springing = z.springL >= 0 || z.springR >= 0
   const sMax = yB - L.collarTop + 2 * P
   const gL = gapFn(L, st, z, i, -1)
   const gR = gapFn(L, st, z, i, 1)
@@ -331,7 +359,7 @@ export function drawZip(C: Ctx, i: number, z: ZipState, labelT: number) {
 
   if (opening) {
     // the layer beneath is inside the jacket: a little darker until this one is out of the way
-    const e = springing ? easeOutCubic(clamp(z.springL / 420, 0, 1)) : 0
+    const e = springing ? clamp(Math.max(0, z.springL), 0, 1) : 0
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
     ctx.fillStyle = `rgba(20,8,4,${0.16 * (1 - e)})`
     ctx.fillRect(0, 0, L.w, h)
@@ -382,6 +410,8 @@ export function drawZip(C: Ctx, i: number, z: ZipState, labelT: number) {
   for (const r of rL) foldShade(ctx, L, -1, r, xIn(-1, r))
   for (const r of rR) foldShade(ctx, L, 1, r, xIn(1, r))
 
+  if (i === 1 && C.hairs) drawHairs(C, C.hairs, gL, gR)
+
   // the chain: a dark slit behind the meshed teeth, then the teeth
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
   if (!springing) {
@@ -410,11 +440,51 @@ export function drawZip(C: Ctx, i: number, z: ZipState, labelT: number) {
 
   // the snag: puckers radiating from the pinch, then the lining in the slider's mouth
   const sx = cx - (springing ? gL(z.sy + 1.5 * U) : 0)
-  if (z.snag >= 0) {
-    drawPuckers(ctx, L, sx, z.sy, z.snag)
-    drawPinch(ctx, L, sx, z.sy, clamp(0.6 + z.snag / (3 * U), 0, 1))
-  }
+  if (z.snag >= 0) drawPuckers(ctx, L, sx, z.sy, z.snag)
+  if (z.pinch > 0.01) drawPinch(ctx, L, sx, z.sy, z.pinch * clamp(0.6 + Math.max(0, z.snag) / (3 * U), 0, 1))
   drawSlider(C, st, sx, z.sy, z)
+}
+
+// ---------- three pale cat hairs on the fleece's chest (the cat is elsewhere) ----------
+
+/** Rest positions (from the centre line, in U) of the three hairs: two on the left half, one on the right. */
+export const HAIRS: readonly [number, number, number][] = [
+  [-2.7, 3.6, 0.5],
+  [-3.6, 5.3, -0.7],
+  [2.4, 6.6, 2.4],
+]
+
+export function hairAt(L: Layout, k: number, g = 0): [number, number] {
+  const [hx, hy] = HAIRS[k]
+  return [L.cx + hx * L.U + (hx < 0 ? -g : g), L.yTop + hy * L.U]
+}
+
+function drawHairs(C: Ctx, mask: number, gL: (y: number) => number, gR: (y: number) => number) {
+  const { ctx, L } = C
+  const { U, dpr } = L
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+  ctx.lineCap = 'round'
+  for (let k = 0; k < HAIRS.length; k++) {
+    if (!(mask & (1 << k))) continue
+    const [, , a] = HAIRS[k]
+    const y0 = L.yTop + HAIRS[k][1] * U
+    const [x, y] = hairAt(L, k, (HAIRS[k][0] < 0 ? gL : gR)(y0))
+    const l = 1.5 * U
+    const dx = Math.cos(a) * l
+    const dy = Math.sin(a) * l
+    ctx.strokeStyle = 'rgba(90,70,50,0.25)'
+    ctx.lineWidth = 0.1 * U
+    ctx.beginPath()
+    ctx.moveTo(x - dx / 2 + 0.06 * U, y - dy / 2 + 0.08 * U)
+    ctx.quadraticCurveTo(x + 0.3 * U, y + 0.35 * U, x + dx / 2 + 0.06 * U, y + dy / 2 + 0.08 * U)
+    ctx.stroke()
+    ctx.strokeStyle = 'rgba(252,250,244,0.95)'
+    ctx.lineWidth = 0.07 * U
+    ctx.beginPath()
+    ctx.moveTo(x - dx / 2, y - dy / 2)
+    ctx.quadraticCurveTo(x + 0.3 * U, y + 0.3 * U, x + dx / 2, y + dy / 2)
+    ctx.stroke()
+  }
 }
 
 // ---------- slider and tab ----------
@@ -858,7 +928,7 @@ export function drawParked(C: Ctx, i: number, labelT: number) {
   block(ctx, st, xr - 0.02 * U, yTop - 0.4 * U, 0.64 * U, 0.42 * U, 0.12 * U)
   block(ctx, st, xl - 1.2 * U, yB - 0.1 * U, 1.45 * U, 1.05 * U, 0.2 * U)
   block(ctx, st, xr - 0.05 * U, yB - 0.2 * U, 0.55 * U, 1.3 * U, 0.15 * U)
-  drawSlider(C, st, xl, L.yBot, { sy: L.yBot, springL: -1, springR: -1, tabA: 4 * DEG, tabLift: 0, tabStretch: 1, snag: -1 })
+  drawSlider(C, st, xl, L.yBot, { ...zipState(L), sy: L.yBot, tabA: 4 * DEG })
 }
 
 // ---------- the thermal top and its heat packs ----------
@@ -879,16 +949,29 @@ export const PACKS = [
   { x: 3.6, y: 0.7, r: -3, c: 2 },
 ] as const
 
+/** Screen position of pack k's peeling corner. */
+export function packCorner(L: Layout, k: number): [number, number] {
+  const p = PACKS[k]
+  const [px, py] = packCentre(L, k)
+  const U = L.U
+  let lx = 2.5 * U - 0.6 * U
+  let ly = -3.25 * U + 0.6 * U
+  if (p.c === 1) ly = -ly
+  if (p.c === 2) lx = -lx
+  const a = p.r * DEG
+  return [px + lx * Math.cos(a) - ly * Math.sin(a), py + lx * Math.sin(a) + ly * Math.cos(a)]
+}
+
 export function packCentre(L: Layout, k: number): [number, number] {
   const p = PACKS[k]
   return [L.cx + p.x * L.U, p.y * L.h]
 }
 
-function drawPack(C: Ctx, k: number, lift: number) {
+export function drawPack(C: Ctx, k: number, lift: number, at?: [number, number]) {
   const { ctx, L } = C
   const { U, dpr } = L
   const p = PACKS[k]
-  const [px, py] = packCentre(L, k)
+  const [px, py] = at ?? packCentre(L, k)
   const w = 5 * U
   const hh = 6.5 * U
   ctx.setTransform(dpr, 0, 0, dpr, px * dpr, py * dpr)
@@ -1016,7 +1099,7 @@ export function drawFrame(C: Ctx, v: View, beneath: (i: number) => CanvasImageSo
     drawBase(C, v.packLift)
   } else {
     const z = v.z
-    const open = z.springL >= 0 || z.sy > L.yTop + 0.5
+    const open = z.springL >= 0 || z.springR >= 0 || z.sy > L.yTop + 0.5
     if (open) {
       if (v.layer + 1 >= ZIPPED) drawBase(C, v.packLift)
       else {

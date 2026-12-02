@@ -474,30 +474,92 @@ function bakeThermal(L: Layout, ts: number): HTMLCanvasElement {
   side.addColorStop(1, 'rgba(40,30,20,0.4)')
   g.fillStyle = side
   g.fillRect(0, 0, TW, h)
-  // crew neck: a rib band around the neck hole; the hole itself is cut away below
-  const ny = L.collarTop + 1.2 * U
-  g.strokeStyle = '#ABA69E'
-  g.lineWidth = 1.1 * U
+  // crew neck. Through the neck hole you see the inside of the back and the back neckband, in shade.
+  const ny = L.collarTop + 2.2 * U // the hole's centre
+  const rx = 4.3 * U
+  const ry = 2.6 * U
+  g.save()
   g.beginPath()
-  g.ellipse(half, ny - 1.6 * U, 4.6 * U, 3.0 * U, 0, 0.05 * Math.PI, 0.95 * Math.PI)
-  g.stroke()
-  g.strokeStyle = 'rgba(255,255,255,0.18)'
-  g.lineWidth = 0.12 * U
+  g.ellipse(half, ny, rx, ry, 0, 0, Math.PI * 2)
+  g.clip()
+  const ins = g.createLinearGradient(0, ny - ry, 0, ny + ry)
+  ins.addColorStop(0, '#8E8A83')
+  ins.addColorStop(0.5, '#A6A29B')
+  ins.addColorStop(1, '#8A867F')
+  g.fillStyle = ins
+  g.fillRect(half - rx, ny - ry, 2 * rx, 2 * ry)
+  // inside ribs, fainter
+  for (let x = half - rx, k = 0; x < half + rx; x += rw, k++) {
+    g.fillStyle = k % 2 ? 'rgba(0,0,0,0.07)' : 'rgba(255,255,255,0.05)'
+    g.fillRect(x, ny - ry, rw * 0.55, 2 * ry)
+  }
+  // the back neckband: a rib arc across the top of the hole
+  g.strokeStyle = '#99958E'
+  g.lineWidth = 0.9 * U
   g.beginPath()
-  g.ellipse(half, ny - 1.6 * U, 4.15 * U, 2.55 * U, 0, 0.08 * Math.PI, 0.92 * Math.PI)
+  g.ellipse(half, ny + 0.9 * U, rx * 0.98, ry * 1.25, 0, 1.08 * Math.PI, 1.92 * Math.PI)
   g.stroke()
-  g.strokeStyle = 'rgba(60,50,40,0.25)'
+  g.strokeStyle = 'rgba(0,0,0,0.12)'
+  g.lineWidth = 0.08 * U
+  for (let k = -14; k <= 14; k++) {
+    const a = 1.5 * Math.PI + k * 0.028 * Math.PI
+    const x0 = half + Math.cos(a) * rx * 0.98
+    const y0 = ny + 0.9 * U + Math.sin(a) * ry * 1.25
+    g.beginPath()
+    g.moveTo(x0, y0 - 0.45 * U)
+    g.lineTo(x0, y0 + 0.45 * U)
+    g.stroke()
+  }
+  // the front band casts a soft shadow onto the inside
+  const sh = g.createRadialGradient(half, ny - ry * 1.1, ry * 0.4, half, ny - ry * 0.2, ry * 2.2)
+  sh.addColorStop(0, 'rgba(0,0,0,0)')
+  sh.addColorStop(1, 'rgba(20,15,10,0.22)')
+  g.fillStyle = sh
+  g.fillRect(half - rx, ny - ry, 2 * rx, 2 * ry)
+  g.restore()
+  // the front rib band around the hole
+  g.strokeStyle = '#B2ADA5'
+  g.lineWidth = 1.0 * U
+  g.beginPath()
+  g.ellipse(half, ny, rx + 0.5 * U, ry + 0.5 * U, 0, 0, Math.PI)
+  g.stroke()
+  g.save()
+  g.beginPath()
+  g.ellipse(half, ny, rx + 1.0 * U, ry + 1.0 * U, 0, 0, Math.PI)
+  g.ellipse(half, ny, rx, ry, 0, Math.PI, 0, true)
+  g.clip()
+  g.strokeStyle = 'rgba(0,0,0,0.1)'
+  g.lineWidth = 0.08 * U
+  for (let k = 0; k <= 40; k++) {
+    const a = (k / 40) * Math.PI
+    g.beginPath()
+    g.moveTo(half + Math.cos(a) * rx, ny + Math.sin(a) * ry)
+    g.lineTo(half + Math.cos(a) * (rx + U), ny + Math.sin(a) * (ry + U))
+    g.stroke()
+  }
+  g.restore()
+  g.strokeStyle = 'rgba(255,255,255,0.22)'
   g.lineWidth = 0.1 * U
   g.beginPath()
-  g.ellipse(half, ny - 1.6 * U, 5.15 * U, 3.55 * U, 0, 0.05 * Math.PI, 0.95 * Math.PI)
+  g.ellipse(half, ny, rx + 0.1 * U, ry + 0.1 * U, 0, 0.05 * Math.PI, 0.95 * Math.PI)
   g.stroke()
-  // cut the neck hole and everything above the shoulders
+  g.strokeStyle = 'rgba(60,50,40,0.28)'
+  g.lineWidth = 0.1 * U
+  g.beginPath()
+  g.ellipse(half, ny, rx + 1.0 * U, ry + 1.0 * U, 0, 0.03 * Math.PI, 0.97 * Math.PI)
+  g.stroke()
+  // above the shoulders: cut away (the same line as the other layers' collars)
   g.globalCompositeOperation = 'destination-out'
   g.fillStyle = '#000'
   g.beginPath()
-  g.ellipse(half, ny - 1.6 * U, 4.1 * U, 2.5 * U, 0, 0, Math.PI * 2)
+  g.moveTo(0, -1)
+  for (let X = 0; X <= TW + 1; X += U * 0.5) {
+    const c = L.collarTop + 0.6 * U + 1.6 * U * ((X - half) / half) ** 2
+    g.lineTo(X, Math.abs(X - half) < rx ? Math.min(c, ny - ry * Math.sqrt(Math.max(0, 1 - ((X - half) / rx) ** 2)) + 0.0) : c)
+  }
+  g.lineTo(TW + 1, -1)
+  g.closePath()
   g.fill()
-  g.fillRect(0, 0, TW, ny - 1.6 * U)
   g.globalCompositeOperation = 'source-over'
   return tex
 }
