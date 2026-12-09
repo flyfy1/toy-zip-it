@@ -1,8 +1,9 @@
 import type { ToyId } from '../i18n'
 import { LIGHT_TOYS } from './MoreMenu'
 
-/** Dark toys whose scene is busy right behind the hint get a dark backing pill. */
-const BUSY_TOYS: ToyId[] = ['void']
+/** Dark toys whose scene is busy right behind the hint get a dark backing pill. (zip: the zip runs down the middle
+ *  of the whole screen, so a centred hint always crosses its teeth; on bare text they made it unreadable.) */
+const BUSY_TOYS: ToyId[] = ['void', 'zip']
 
 /** Ghost hint that fades after the first interaction. On narrow phones it breaks at the ' · ' separators first, then inside a phrase; light toys get ink on a cream pill. */
 export function Hint({ text, hidden, toy }: { text: string; hidden: boolean; toy?: ToyId }) {
